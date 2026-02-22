@@ -9,6 +9,9 @@ Loss:          Binary cross-entropy
 Optimiser:     Vanilla gradient descent
 """
 
+import json
+import pathlib
+
 import numpy as np
 
 
@@ -139,10 +142,32 @@ def train(epochs=10_000, log_every=1_000):
     else:
         print("Network did not converge — try more epochs or a different seed.")
 
-    return acc
+    return net, acc
+
+
+# ── Model persistence ──────────────────────────────────────────────────────────
+
+def save_model(net, path="docs/model.json"):
+    """Serialise weights to JSON for use by the browser frontend."""
+    pathlib.Path(path).parent.mkdir(parents=True, exist_ok=True)
+    payload = {
+        "architecture": "2-4-1",
+        "activation": "sigmoid",
+        # W1 shape (2,4): W1[input_i][hidden_j]
+        "W1": net.W1.tolist(),
+        "b1": net.b1.tolist(),
+        # W2 shape (4,1): W2[hidden_i][output_j]
+        "W2": net.W2.tolist(),
+        "b2": net.b2.tolist(),
+    }
+    with open(path, "w") as f:
+        json.dump(payload, f, separators=(",", ":"))
+    size = pathlib.Path(path).stat().st_size
+    print(f"Model saved  → {path}  ({size} bytes)")
 
 
 if __name__ == "__main__":
-    acc = train()
+    net, acc = train()
+    save_model(net)
     # Exit with non-zero code if training failed, so CI catches it
     raise SystemExit(0 if acc == 100.0 else 1)

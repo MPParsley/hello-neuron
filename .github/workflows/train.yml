@@ -1,4 +1,4 @@
-name: Train Neural Network
+name: Train and Deploy
 
 on:
   push:
@@ -6,7 +6,19 @@ on:
   pull_request:
   workflow_dispatch:   # allow manual runs from the Actions tab
 
+# Permissions required for GitHub Pages deployment
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# Only one Pages deployment at a time; never cancel an in-progress one
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
 jobs:
+  # ── Train ──────────────────────────────────────────────────────────────────
   train:
     name: Train XOR network
     runs-on: ubuntu-latest
@@ -24,5 +36,40 @@ jobs:
       - name: Install dependencies
         run: pip install -r requirements.txt
 
-      - name: Train network
+      - name: Train network and save model
+        # neuron.py trains, prints metrics, writes docs/model.json, exits 1 if
+        # accuracy < 100 % — CI fails automatically on a broken model.
         run: python neuron.py
+
+      # Upload docs/ (index.html + freshly-generated model.json) as the Pages
+      # artifact.  Only done on pushes so that PR runs stay cheap.
+      - name: Upload Pages artifact
+        if: github.event_name == 'push'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: docs/
+
+  # ── Deploy ─────────────────────────────────────────────────────────────────
+  deploy:
+    name: Deploy to GitHub Pages
+    needs: train
+    # Only deploy from the default branch to avoid accidental publishes.
+    # Change 'main' to 'master' if that is your default branch.
+    if: >
+      github.event_name == 'push' &&
+      (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
+    runs-on: ubuntu-latest
+
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
+
+  # NOTE: To enable GitHub Pages for this repository:
+  #   1. Go to Settings → Pages
+  #   2. Under "Build and deployment", set Source to "GitHub Actions"
+  #   3. Merge this branch into main — the deploy job will run automatically.

@@ -1,0 +1,406 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Hello Neuron — XOR Demo</title>
+  <style>
+    :root {
+      --bg:      #0d1117;
+      --surface: #161b22;
+      --border:  #30363d;
+      --text:    #e6edf3;
+      --muted:   #8b949e;
+      --blue:    #58a6ff;
+      --green:   #3fb950;
+      --red:     #f85149;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: system-ui, -apple-system, sans-serif;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 2.5rem 1rem 4rem;
+      gap: 1.5rem;
+    }
+    header { text-align: center; }
+    h1 { font-size: 1.8rem; font-weight: 700; letter-spacing: -.02em; }
+    .subtitle { color: var(--muted); margin-top: .4rem; font-size: .95rem; }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1.5rem;
+      width: 100%;
+      max-width: 560px;
+    }
+    .card-title {
+      font-size: .75rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: .08em;
+      color: var(--muted);
+      margin-bottom: 1rem;
+    }
+
+    /* ── Input toggles ────────────────────────────────────────── */
+    .inputs { display: flex; gap: 2rem; justify-content: center; }
+    .input-group { display: flex; flex-direction: column; align-items: center; gap: .5rem; }
+    .input-label { font-size: .8rem; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+    .toggle-btn {
+      width: 72px; height: 40px;
+      border-radius: 8px;
+      border: 2px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+      font-size: 1.2rem;
+      font-weight: 700;
+      font-family: monospace;
+      cursor: pointer;
+      transition: background .15s, border-color .15s, transform .08s;
+      line-height: 1;
+    }
+    .toggle-btn:hover { border-color: var(--blue); }
+    .toggle-btn:active { transform: scale(.95); }
+    .toggle-btn.on { background: var(--blue); border-color: var(--blue); color: #0d1117; }
+
+    /* ── SVG network ──────────────────────────────────────────── */
+    #network { width: 100%; display: block; }
+
+    /* ── Legend ───────────────────────────────────────────────── */
+    .legend {
+      display: flex;
+      gap: 1.25rem;
+      justify-content: center;
+      flex-wrap: wrap;
+      margin-top: .75rem;
+    }
+    .legend-item { display: flex; align-items: center; gap: .4rem; font-size: .75rem; color: var(--muted); }
+    .legend-line {
+      width: 22px; height: 3px; border-radius: 2px;
+    }
+    .legend-dot { width: 12px; height: 12px; border-radius: 50%; }
+
+    /* ── Output display ───────────────────────────────────────── */
+    .output-row { display: flex; align-items: baseline; justify-content: center; gap: .75rem; }
+    .output-value {
+      font-size: 4rem;
+      font-weight: 800;
+      font-family: monospace;
+      line-height: 1;
+      transition: color .2s;
+    }
+    .output-value.is-one  { color: var(--green); }
+    .output-value.is-zero { color: var(--red); }
+    .output-label { font-size: 1rem; color: var(--muted); }
+    .output-meta {
+      text-align: center;
+      margin-top: .6rem;
+      color: var(--muted);
+      font-size: .85rem;
+      font-family: monospace;
+    }
+
+    /* ── Truth table ──────────────────────────────────────────── */
+    table { width: 100%; border-collapse: collapse; font-size: .9rem; }
+    th {
+      color: var(--muted);
+      font-weight: 600;
+      font-size: .75rem;
+      text-transform: uppercase;
+      letter-spacing: .05em;
+      padding: .5rem .75rem;
+      text-align: center;
+      border-bottom: 1px solid var(--border);
+    }
+    td { padding: .55rem .75rem; text-align: center; font-family: monospace; }
+    tr:not(:last-child) td { border-bottom: 1px solid var(--border); }
+    tr.active td { background: rgba(88,166,255,.08); }
+    tr.active td:first-child { border-left: 3px solid var(--blue); }
+
+    /* ── Footer ───────────────────────────────────────────────── */
+    footer { color: var(--muted); font-size: .78rem; text-align: center; line-height: 1.6; }
+    footer a { color: var(--blue); text-decoration: none; }
+    footer a:hover { text-decoration: underline; }
+
+    #status { font-size: .8rem; color: var(--muted); text-align: center; }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>Hello Neuron</h1>
+  <p class="subtitle">A 2-layer MLP learning XOR — running entirely in your browser</p>
+</header>
+
+<!-- Input controls -->
+<div class="card">
+  <div class="card-title">Inputs</div>
+  <div class="inputs">
+    <div class="input-group">
+      <span class="input-label">A</span>
+      <button class="toggle-btn" id="btnA" onclick="toggle(0)">0</button>
+    </div>
+    <div class="input-group">
+      <span class="input-label">B</span>
+      <button class="toggle-btn" id="btnB" onclick="toggle(1)">0</button>
+    </div>
+  </div>
+</div>
+
+<!-- Network visualization -->
+<div class="card">
+  <div class="card-title">Network</div>
+  <svg id="network" viewBox="0 0 440 185" xmlns="http://www.w3.org/2000/svg"></svg>
+  <div class="legend">
+    <div class="legend-item">
+      <div class="legend-line" style="background:#58a6ff;opacity:.85"></div>
+      positive weight
+    </div>
+    <div class="legend-item">
+      <div class="legend-line" style="background:#f85149;opacity:.85"></div>
+      negative weight
+    </div>
+    <div class="legend-item">
+      <div class="legend-dot" style="background:#4a5568"></div>
+      low activation
+    </div>
+    <div class="legend-item">
+      <div class="legend-dot" style="background:#58a6ff"></div>
+      high activation
+    </div>
+  </div>
+</div>
+
+<!-- Output -->
+<div class="card">
+  <div class="card-title">Output — A XOR B</div>
+  <div class="output-row">
+    <div class="output-value is-zero" id="outValue">…</div>
+  </div>
+  <div class="output-meta" id="outMeta">loading model…</div>
+</div>
+
+<!-- Truth table -->
+<div class="card">
+  <div class="card-title">Truth table</div>
+  <table>
+    <thead>
+      <tr><th>A</th><th>B</th><th>Expected</th><th>Network</th></tr>
+    </thead>
+    <tbody id="tbody"></tbody>
+  </table>
+</div>
+
+<p id="status"></p>
+
+<footer>
+  Architecture: <code>2 → 4 (σ) → 1 (σ)</code> &nbsp;·&nbsp;
+  Trained with backpropagation + binary cross-entropy &nbsp;·&nbsp;
+  <a href="https://github.com/MPParsley/hello-neuron" target="_blank">source on GitHub</a>
+</footer>
+
+<script>
+'use strict';
+
+/* ── State ──────────────────────────────────────────────────────────────── */
+let model  = null;
+let inputs = [0, 0];
+
+/* ── Maths ──────────────────────────────────────────────────────────────── */
+function sigmoid(x) { return 1 / (1 + Math.exp(-x)); }
+
+/**
+ * Forward pass matching the Python implementation.
+ * W1: (n_input, n_hidden)  → W1[i][j] = weight input_i → hidden_j
+ * W2: (n_hidden, n_output) → W2[i][j] = weight hidden_i → output_j
+ */
+function forward(x) {
+  const { W1, b1, W2, b2 } = model;
+  // z1[j] = Σ_i x[i] * W1[i][j] + b1[0][j]
+  const z1 = b1[0].map((b, j) => W1.reduce((s, row, i) => s + x[i] * row[j], 0) + b);
+  const a1 = z1.map(sigmoid);
+  // z2[j] = Σ_i a1[i] * W2[i][j] + b2[0][j]
+  const z2 = b2[0].map((b, j) => W2.reduce((s, row, i) => s + a1[i] * row[j], 0) + b);
+  const a2 = z2.map(sigmoid);
+  return { a1, a2 };
+}
+
+/* ── Colour helpers ─────────────────────────────────────────────────────── */
+function lerpColor(from, to, t) {
+  const r = Math.round(from[0] + t * (to[0] - from[0]));
+  const g = Math.round(from[1] + t * (to[1] - from[1]));
+  const b = Math.round(from[2] + t * (to[2] - from[2]));
+  return `rgb(${r},${g},${b})`;
+}
+const C_LOW  = [0x4a, 0x55, 0x68]; // #4a5568
+const C_HIGH = [0x58, 0xa6, 0xff]; // #58a6ff
+
+/* ── SVG helpers ────────────────────────────────────────────────────────── */
+const SVG_NS = 'http://www.w3.org/2000/svg';
+function svgEl(tag, attrs) {
+  const el = document.createElementNS(SVG_NS, tag);
+  for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
+  return el;
+}
+
+/* ── Network drawing ────────────────────────────────────────────────────── */
+const LAYER_X   = [70, 220, 370];
+const CENTER_Y  = 90;
+const NODE_R    = 18;
+
+function nodePositions(n, spacing) {
+  return Array.from({ length: n }, (_, i) => ({
+    x: 0,                                            // set per-layer
+    y: CENTER_Y + (i - (n - 1) / 2) * spacing,
+  }));
+}
+
+function drawNetwork() {
+  const svg = document.getElementById('network');
+  svg.innerHTML = '';
+  if (!model) return;
+
+  const res = forward(inputs);
+
+  // Activations per layer (input nodes show raw 0/1)
+  const acts = [
+    inputs.map(v => v + 0.0),
+    res.a1,
+    res.a2,
+  ];
+
+  // Node positions per layer
+  const layers = [
+    nodePositions(2, 46).map((p, _) => ({ ...p, x: LAYER_X[0] })),
+    nodePositions(4, 40).map((p, _) => ({ ...p, x: LAYER_X[1] })),
+    nodePositions(1,  0).map((p, _) => ({ ...p, x: LAYER_X[2] })),
+  ];
+
+  const weights = [model.W1, model.W2]; // weights[layer][from][to]
+
+  // ── Connections ────────────────────────────────────────────────────────
+  for (let l = 0; l < 2; l++) {
+    const W   = weights[l];
+    const maxW = Math.max(...W.flat().map(Math.abs), 0.01);
+    layers[l].forEach((from, i) => {
+      layers[l + 1].forEach((to, j) => {
+        const w = W[i][j];
+        const opacity = (Math.abs(w) / maxW) * 0.72 + 0.08;
+        const color   = w > 0 ? '#58a6ff' : '#f85149';
+        svg.appendChild(svgEl('line', {
+          x1: from.x, y1: from.y,
+          x2: to.x,   y2: to.y,
+          stroke: color, 'stroke-width': 1.5,
+          'stroke-opacity': opacity.toFixed(3),
+        }));
+      });
+    });
+  }
+
+  // ── Nodes ───────────────────────────────────────────────────────────────
+  layers.forEach((layer, li) => {
+    layer.forEach((pos, i) => {
+      const act   = acts[li][i];
+      const color = lerpColor(C_LOW, C_HIGH, act);
+      svg.appendChild(svgEl('circle', {
+        cx: pos.x, cy: pos.y, r: NODE_R,
+        fill: color, stroke: '#0d1117', 'stroke-width': 2,
+      }));
+      const t = svgEl('text', {
+        x: pos.x, y: pos.y,
+        'text-anchor': 'middle', 'dominant-baseline': 'central',
+        fill: 'white', 'font-size': 10, 'font-weight': 'bold',
+        'font-family': 'monospace',
+      });
+      t.textContent = act.toFixed(2);
+      svg.appendChild(t);
+    });
+  });
+
+  // ── Layer labels ────────────────────────────────────────────────────────
+  ['Input', 'Hidden (σ)', 'Output (σ)'].forEach((label, i) => {
+    const t = svgEl('text', {
+      x: LAYER_X[i], y: 178,
+      'text-anchor': 'middle', fill: '#8b949e',
+      'font-size': 11, 'font-family': 'system-ui',
+    });
+    t.textContent = label;
+    svg.appendChild(t);
+  });
+}
+
+/* ── UI update ──────────────────────────────────────────────────────────── */
+function update() {
+  drawNetwork();
+
+  if (!model) return;
+
+  const res  = forward(inputs);
+  const raw  = res.a2[0];
+  const pred = raw >= 0.5 ? 1 : 0;
+  const conf = Math.abs(raw - 0.5) * 200; // 0-100 %
+
+  const valEl = document.getElementById('outValue');
+  valEl.textContent = pred;
+  valEl.className = 'output-value ' + (pred ? 'is-one' : 'is-zero');
+
+  document.getElementById('outMeta').textContent =
+    `raw output: ${raw.toFixed(4)}  ·  confidence: ${conf.toFixed(1)}%`;
+
+  // Truth table
+  const tbody = document.getElementById('tbody');
+  tbody.innerHTML = '';
+  [[0,0],[0,1],[1,0],[1,1]].forEach(([a, b]) => {
+    const r2   = forward([a, b]);
+    const raw2 = r2.a2[0];
+    const p    = raw2 >= 0.5 ? 1 : 0;
+    const exp  = a ^ b;
+    const ok   = p === exp;
+    const tr   = document.createElement('tr');
+    if (a === inputs[0] && b === inputs[1]) tr.className = 'active';
+    tr.innerHTML = `
+      <td>${a}</td>
+      <td>${b}</td>
+      <td>${exp}</td>
+      <td style="color:${ok ? 'var(--green)' : 'var(--red)'}">
+        ${p}
+        <span style="color:var(--muted);font-size:.8rem"> (${(raw2*100).toFixed(1)}%)</span>
+      </td>`;
+    tbody.appendChild(tr);
+  });
+}
+
+/* ── Toggle handler ─────────────────────────────────────────────────────── */
+function toggle(idx) {
+  inputs[idx] ^= 1;
+  const btn = document.getElementById(idx === 0 ? 'btnA' : 'btnB');
+  btn.textContent = inputs[idx];
+  btn.classList.toggle('on', inputs[idx] === 1);
+  update();
+}
+
+/* ── Initialise ─────────────────────────────────────────────────────────── */
+async function init() {
+  const status = document.getElementById('status');
+  try {
+    const resp = await fetch('model.json');
+    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+    model = await resp.json();
+  } catch (err) {
+    status.textContent = `⚠ Could not load model.json: ${err.message}`;
+    return;
+  }
+  update();
+}
+
+init();
+</script>
+
+</body>
+</html>
